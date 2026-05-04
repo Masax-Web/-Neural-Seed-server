@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌱 Neural Seed – IPFS Deployer (Fixed Paths)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #03060f; --surface: #070d1c; --surface2: #0b1428; --panel: rgba(8,15,32,0.97);
+      --text: #c8d8f0; --text-dim: rgba(200,216,240,0.5);
+      --accent: #00ffc8; --accent2: #0099ff; --warn: #ffb800; --danger: #ff3d6b;
+      --border: rgba(0,255,200,0.12); --border-bright: rgba(0,255,200,0.35);
+      --sidebar-w: 72px; --header-h: 56px;
+    }
+    body {
+      font-family: 'Space Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: linear-gradient(rgba(0,255,200,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,200,0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 0;
+      z-index: 100;
+      flex-shrink: 0;
+      transition: width 0.25s;
+    }
+    .sidebar.collapsed { width: 0; overflow: hidden; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.2rem; margin-bottom: 20px;
+      box-shadow: 0 0 20px rgba(0,255,200,0.4);
+    }
+    .nav-btn {
+      width: 100%; height: 46px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; cursor: pointer;
+      background: transparent; border: 1px solid transparent;
+      color: var(--text-dim); transition: all 0.2s;
+      position: relative;
+    }
+    .nav-btn:hover { background: rgba(0,255,200,0.07); border-color: var(--border); color: var(--accent); }
+    .nav-btn.active { background: rgba(0,255,200,0.12); border-color: var(--border-bright); color: var(--accent); }
+    .nav-btn .tooltip {
+      position: absolute; left: calc(100% + 16px); background: var(--surface2);
+      border: 1px solid var(--border-bright); color: var(--text); padding: 6px 12px;
+      border-radius: 8px; font-size: 0.78rem; white-space: nowrap; opacity: 0;
+      pointer-events: none; transition: opacity 0.2s;
+    }
+    .nav-btn:hover .tooltip { opacity: 1; }
+    .main {
+      flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; z-index: 1;
+    }
+    .topbar {
+      height: var(--header-h); display: flex; align-items: center; padding: 0 20px;
+      background: rgba(7,13,28,0.9); border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px); gap: 16px; flex-shrink: 0;
+    }
+    .topbar-toggle {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-dim); cursor: pointer;
+    }
+    .topbar-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1rem; }
+    .connection-pill {
+      display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.4);
+      border: 1px solid var(--border); border-radius: 20px; padding: 5px 14px; font-size: 0.78rem;
+      margin-left: auto; cursor: pointer;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; }
+    .dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 2s infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+    .stats-row {
+      display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; padding: 16px 20px 0; flex-shrink: 0;
+    }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 16px; position: relative;
+    }
+    .stat-card::before {
+      content:''; position: absolute; top:0; left:0; right:0; height:2px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+    .stat-label { font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1.5px; }
+    .stat-value { font-family:'Syne',sans-serif; font-weight:800; font-size:1.5rem; color:var(--accent); }
+    .content {
+      flex: 1; display: grid; grid-template-columns: 1fr 300px; gap: 12px; padding: 12px 20px 16px;
+      overflow: hidden; min-height: 0;
+    }
+    .stream-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .panel-header { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .panel-title { font-family: 'Syne', sans-serif; font-weight: 700; flex:1; }
+    .icon-btn {
+      width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-dim); cursor: pointer;
+    }
+    .stream-filter-bar {
+      padding: 8px 18px; border-bottom: 1px solid var(--border);
+      display: flex; gap: 8px; background: rgba(0,0,0,0.2);
+    }
+    .filter-chip {
+      padding: 3px 12px; border-radius: 20px; border: 1px solid var(--border);
+      font-size: 0.72rem; cursor: pointer; background: transparent; color: var(--text-dim);
+    }
+    .filter-chip.active { border-color: var(--accent); color: var(--accent); background: rgba(0,255,200,0.08); }
+    .stream-body { flex:1; overflow-y: auto; padding:12px; }
+    .data-item {
+      background: rgba(0,0,0,0.25); border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0; padding: 8px 12px; margin-bottom: 6px; font-size: 0.8rem;
+    }
+    .data-item.synthetic { border-left-color: var(--accent2); }
+    .data-item.error { border-left-color: var(--danger); }
+    .data-item.warn { border-left-color: var(--warn); }
+    .stream-footer {
+      padding: 8px 18px; border-top: 1px solid var(--border);
+      display: flex; gap: 8px; background: rgba(0,0,0,0.15);
+    }
+    .inject-input {
+      flex:1; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.4); color: var(--text); font-family: inherit;
+    }
+    .side-panels { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+    .mini-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .mini-panel-header { padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 700; display: flex; justify-content: space-between; }
+    .activity-log { flex:1; overflow-y: auto; padding: 8px 14px; font-size: 0.72rem; }
+    .log-entry { padding: 5px 0; border-bottom: 1px solid rgba(0,255,200,0.05); display: flex; gap: 8px; }
+    .log-time { color: var(--text-dim); }
+    .btn {
+      padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent);
+      background: transparent; color: var(--accent); font-family: monospace;
+      font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.2s;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent); color: var(--bg); box-shadow: 0 0 12px var(--accent); }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn.block { width: 100%; justify-content: center; }
+    .btn.sm { padding: 5px 10px; font-size: 0.7rem; }
+    .drawer-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+      z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    }
+    .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: -520px; width: 500px; max-width: 96vw; height: 100%;
+      background: var(--panel); border-left: 1px solid var(--border-bright);
+      box-shadow: -20px 0 60px black; z-index: 300; transition: right 0.35s;
+      display: flex; flex-direction: column;
+    }
+    .drawer.open { right: 0; }
+    .drawer-topbar { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+    .drawer-body { flex:1; overflow-y: auto; padding: 20px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(0,0,0,0.5); color: var(--text); font-family: monospace;
+    }
+    .code-block {
+      background: rgba(0,0,0,0.7); border: 1px solid rgba(0,255,200,0.15);
+      border-radius: 8px; padding: 12px; font-size: 0.7rem; white-space: pre-wrap; max-height: 200px; overflow: auto;
+    }
+    .alert { padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 0.8rem; }
+    .alert.err { background: rgba(255,61,107,0.1); border: 1px solid var(--danger); color: var(--danger); }
+    .alert.ok { background: rgba(0,255,200,0.1); border: 1px solid var(--accent); color: var(--accent); }
+    .alert.warn { background: rgba(255,184,0,0.1); border: 1px solid var(--warn); color: var(--warn); }
+    .alert.info { background: rgba(0,153,255,0.1); border: 1px solid var(--accent2); color: var(--accent2); }
+    .file-drop {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 24px; text-align: center;
+      cursor: pointer; transition: all 0.2s; margin-bottom: 16px;
+    }
+    .file-drop:hover { border-color: var(--accent); background: rgba(0,255,200,0.05); }
+    .error-list { max-height: 200px; overflow-y: auto; margin-top: 10px; }
+    .error-item { font-size: 0.7rem; padding: 6px; border-bottom: 1px solid rgba(0,255,200,0.1); display: flex; gap: 8px; }
+    .error-item.warn { border-left: 2px solid var(--warn); }
+    .error-item.err { border-left: 2px solid var(--danger); }
+    .error-item.ok { border-left: 2px solid var(--accent); }
+    .deployment-list {
+      max-height: 300px; overflow-y: auto; margin-top: 10px;
+    }
+    .deployment-item {
+      background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px; margin-bottom: 8px;
+      font-size: 0.7rem;
+    }
+    .deployment-item a { color: var(--accent); word-break: break-all; }
+    @media (max-width: 900px) { .content { grid-template-columns: 1fr; } .side-panels { display: none; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+
+<!-- SIDEBAR (same as before, compact for space) -->
+<nav class="sidebar" id="sidebar">
+  <div class="logo">🌱</div>
+  <div class="nav-btn" data-drawer="backend">🌐<span class="tooltip">Backend</span></div>
+  <div class="nav-btn" data-drawer="deploy">🚀<span class="tooltip">IPFS Deployer</span></div>
+  <div class="nav-btn" data-drawer="history">📜<span class="tooltip">History</span></div>
+  <div class="nav-btn" data-drawer="github">🐙<span class="tooltip">GitHub Inject</span></div>
+  <div class="nav-btn" data-drawer="fossil">🦴<span class="tooltip">SEO Fossil</span></div>
+  <div class="nav-btn" data-drawer="settings">⚙️<span class="tooltip">Settings</span></div>
+  <div class="nav-btn" id="sidebarToggle" style="margin-top: auto;">◀<span class="tooltip">Collapse</span></div>
+</nav>
+
+<div class="main">
+  <header class="topbar">
+    <button class="topbar-toggle" id="topbarToggle">☰</button>
+    <span class="topbar-title">Neural Seed · IPFS (Fixed Paths)</span>
+    <div class="connection-pill" id="connectionPill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Dormant</span>
+    </div>
+    <button class="icon-btn" id="exportBtn">⬇</button>
+  </header>
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-label">Packets</div><div class="stat-value" id="statPackets">0</div></div>
+    <div class="stat-card"><div class="stat-label">Namespace</div><div class="stat-value" id="statNs" style="font-size:1rem;">—</div></div>
+    <div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value" id="statUptime">—</div></div>
+    <div class="stat-card"><div class="stat-label">Last Sync</div><div class="stat-value" id="statLastSync">—</div></div>
+  </div>
+  <div class="content">
+    <div class="stream-panel">
+      <div class="panel-header"><span>📡</span><span class="panel-title">Live Stream</span><div><button class="icon-btn" id="pauseBtn">⏸</button><button class="icon-btn danger" id="clearBtn">✕</button></div></div>
+      <div class="stream-filter-bar"><button class="filter-chip active" data-filter="all">All</button><button class="filter-chip" data-filter="live">Live</button><button class="filter-chip" data-filter="synthetic">Synthetic</button><button class="filter-chip" data-filter="error">Errors</button></div>
+      <div class="stream-body" id="streamBody"><div class="stream-empty" style="text-align:center; padding:40px;">Awaiting connection → 🌐 Neural Link</div></div>
+      <div class="stream-footer"><input class="inject-input" id="injectKey" placeholder="key"><input class="inject-input" id="injectVal" placeholder="value"><button class="btn sm" id="injectBtn">➕</button><button class="btn sm" id="syntheticBtn">🎲</button></div>
+    </div>
+    <div class="side-panels">
+      <div class="mini-panel"><div class="mini-panel-header">🔗 Backend</div><div class="mini-panel-body" style="padding:12px;"><div id="nsDisplay" style="background:rgba(0,255,200,0.05); padding:6px; border-radius:6px;">Not configured</div></div></div>
+      <div class="mini-panel" style="flex:1;"><div class="mini-panel-header">📋 Log<button class="icon-btn" id="clearLogBtn" style="margin-left:auto;">✕</button></div><div class="activity-log" id="activityLog"><div class="log-entry"><span class="log-time">--:--</span><span class="log-msg">System ready</span></div></div></div>
+    </div>
+  </div>
+  <footer class="app-footer" style="padding:6px 20px; border-top:1px solid var(--border); font-size:0.7rem; display: flex; justify-content: space-between;"><span>Neural Seed · IPFS Deployer</span><span id="footerNs">No namespace</span></footer>
+</div>
+
+<div class="drawer-overlay" id="drawerOverlay"></div>
+
+<!-- DRAWER: BACKEND -->
+<div class="drawer" id="drawer-backend">
+  <div class="drawer-topbar"><span>🌐</span><div><div class="drawer-title">Neural Link (Backend)</div><div class="drawer-sub">Real‑time DB for deployed sites</div></div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <div class="field"><label>Namespace</label><input type="text" id="namespaceInput" placeholder="my-backend"></div>
+    <div class="field"><label>GUN Relay</label><input type="text" id="relayUrl" value="https://gun-manhattan.herokuapp.com/gun"></div>
+    <button class="btn block" id="activateBtn">🌱 Initialize</button>
+    <button class="btn block ghost" id="deactivateBtn" disabled>⏹ Disconnect</button>
+    <div id="backendStatus"></div>
+  </div>
+</div>
+
+<!-- DRAWER: IPFS DEPLOYER (Fixed Paths) -->
+<div class="drawer" id="drawer-deploy">
+  <div class="drawer-topbar"><span>🚀</span><div><div class="drawer-title">IPFS Deployer</div><div class="drawer-sub">Upload folder → Pin to IPFS → Get working link</div></div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <div class="alert info">📁 Upload a folder (any structure) – built‑in Pinata keys</div>
+    <div class="file-drop" id="deployDrop">
+      <input type="file" id="deployFileInput" webkitdirectory multiple>
+      <div class="file-drop-icon">📁</div>
+      <div class="file-drop-text">Click or drag folder here</div>
+      <div id="deployFileName" style="margin-top:6px;"></div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title">🔍 Validation</div>
+      <div id="errorList" class="error-list"><div class="error-item">No files yet</div></div>
+    </div>
+    <div class="form-section">
+      <div class="form-section-title">📌 Deploy</div>
+      <button class="btn block" id="deployToIPFSBtn" disabled>📌 Pin to IPFS & Get Links</button>
+      <div id="deployProgressStatus" style="margin-top:12px;"></div>
+      <div id="ipfsUrl" style="margin-top:12px;"></div>
+      <button class="btn block ghost" id="downloadZipBtn" disabled style="margin-top:8px;">💾 Download ZIP</button>
+    </div>
+  </div>
+</div>
+
+<!-- DRAWER: HISTORY -->
+<div class="drawer" id="drawer-history">
+  <div class="drawer-topbar"><span>📜</span><div>Deployment History</div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <div id="historyList" class="deployment-list"><div class="alert info">No deployments yet.</div></div>
+    <button class="btn block danger" id="clearHistoryBtn">🗑 Clear All</button>
+  </div>
+</div>
+
+<!-- DRAWER: GITHUB (simplified) -->
+<div class="drawer" id="drawer-github">
+  <div class="drawer-topbar"><span>🐙</span><div>GitHub Injector</div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <div class="field"><label>Owner</label><input id="repoOwner" placeholder="owner"></div>
+    <div class="field"><label>Repo</label><input id="repoName" placeholder="repo"></div>
+    <div class="field"><label>File Path</label><input id="filePath" value="index.html"></div>
+    <div class="field"><label>Token</label><input type="password" id="githubToken" placeholder="ghp_..."></div>
+    <button class="btn block" id="githubInjectBtn">💉 Inject</button>
+    <div id="githubStatus"></div>
+  </div>
+</div>
+
+<!-- DRAWER: FOSSIL -->
+<div class="drawer" id="drawer-fossil">
+  <div class="drawer-topbar"><span>🦴</span><div>SEO Fossil</div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <button class="btn" id="genSnapshotBtn">📸 Generate Snapshot</button>
+    <div class="code-block" id="snapshotPreview"></div>
+  </div>
+</div>
+
+<!-- DRAWER: SETTINGS -->
+<div class="drawer" id="drawer-settings">
+  <div class="drawer-topbar"><span>⚙️</span><div>Settings</div><button class="drawer-close" data-close>✕</button></div>
+  <div class="drawer-body">
+    <button class="btn block danger" id="clearCacheBtn">🗑 Clear Storage</button>
+    <button class="btn block" id="exportSessionBtn">⬇ Export Session</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------------------- HARDCODED PINATA KEYS ----------------------
+  const PINATA_API_KEY = "10b367ecd16daeb41b56";
+  const PINATA_SECRET = "297f5f8fa680a61e0c7338485f08155c0c0837fcdf978e1b9cdba80783a0f02a";
+
+  let state = {
+    gun: null, siteNamespace: '', connected: false,
+    packetCount: 0, liveCount: 0, synthCount: 0,
+    streamPaused: false, filter: 'all',
+    uploadedFiles: [], errors: [], deployments: [],
+    startTime: null, uptimeInterval: null
+  };
+
+  // DOM refs
+  const streamBody = document.getElementById('streamBody');
+  const statPackets = document.getElementById('statPackets');
+  const statUptime = document.getElementById('statUptime');
+  const statLastSync = document.getElementById('statLastSync');
+  const statNs = document.getElementById('statNs');
+  const logEl = document.getElementById('activityLog');
+  const nsDisplay = document.getElementById('nsDisplay');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const activateBtn = document.getElementById('activateBtn');
+  const deactivateBtn = document.getElementById('deactivateBtn');
+  const injectBtn = document.getElementById('injectBtn');
+  const syntheticBtn = document.getElementById('syntheticBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const deployDrop = document.getElementById('deployDrop');
+  const deployFileInput = document.getElementById('deployFileInput');
+  const deployToIPFSBtn = document.getElementById('deployToIPFSBtn');
+  const downloadZipBtn = document.getElementById('downloadZipBtn');
+  const errorListDiv = document.getElementById('errorList');
+  const githubInjectBtn = document.getElementById('githubInjectBtn');
+  const genSnapshotBtn = document.getElementById('genSnapshotBtn');
+  const ipfsUrlDiv = document.getElementById('ipfsUrl');
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+  // Helper: log
+  function log(msg, type='') {
+    const time = new Date().toLocaleTimeString();
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    entry.innerHTML = `<span class="log-time">${time}</span><span class="log-msg ${type}">${msg}</span>`;
+    logEl.prepend(entry);
+    while(logEl.children.length > 100) logEl.removeChild(logEl.lastChild);
+  }
+
+  function updateUptime() {
+    if(state.startTime && statUptime) {
+      const s = Math.floor((Date.now()-state.startTime)/1000);
+      const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+      statUptime.innerText = h>0?`${h}h ${m}m`:`${m}m ${s%60}s`;
+    }
+  }
+
+  function renderPacket(key, value, type='live') {
+    if(state.streamPaused) return;
+    const empty = streamBody.querySelector('.stream-empty');
+    if(empty) empty.remove();
+    let item = document.getElementById(`pkt-${key}`);
+    if(!item) {
+      item = document.createElement('div');
+      item.id = `pkt-${key}`;
+      item.className = `data-item ${type}`;
+      item.dataset.type = type;
+      streamBody.prepend(item);
+      state.packetCount++;
+      if(type==='live') state.liveCount++;
+      else if(type==='synthetic') state.synthCount++;
+      statPackets.innerText = state.packetCount;
+      if(statLastSync) statLastSync.innerText = new Date().toLocaleTimeString();
+    }
+    const valStr = typeof value === 'object' ? JSON.stringify(value,null,2) : String(value);
+    item.innerHTML = `<div class="data-item-header"><span class="data-key">[${escapeHtml(key)}]</span><span class="data-type-badge ${type}">${type}</span></div><div class="data-value">${escapeHtml(valStr)}</div>`;
+    applyFilter();
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+  function applyFilter() {
+    document.querySelectorAll('.data-item').forEach(el => {
+      el.style.display = (state.filter === 'all' || el.dataset.type === state.filter) ? '' : 'none';
+    });
+  }
+  document.querySelectorAll('.filter-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      state.filter = chip.dataset.filter;
+      applyFilter();
+    });
+  });
+
+  // GUN backend
+  function setConnection(active, label) {
+    state.connected = active;
+    if(statusDot) statusDot.className = `dot ${active ? 'active' : ''}`;
+    if(statusText) statusText.innerText = label;
+    if(activateBtn) activateBtn.disabled = active;
+    if(deactivateBtn) deactivateBtn.disabled = !active;
+    if(injectBtn) injectBtn.disabled = !active;
+    if(syntheticBtn) syntheticBtn.disabled = !active;
+    if(nsDisplay) nsDisplay.innerText = state.siteNamespace || 'Not configured';
+    const footerNs = document.getElementById('footerNs');
+    if(footerNs) footerNs.innerText = state.siteNamespace || 'No namespace';
+    if(statNs) statNs.innerText = state.siteNamespace || '—';
+    if(active && !state.startTime) {
+      state.startTime = Date.now();
+      if(state.uptimeInterval) clearInterval(state.uptimeInterval);
+      state.uptimeInterval = setInterval(updateUptime, 1000);
+    } else if(!active && state.uptimeInterval) {
+      clearInterval(state.uptimeInterval);
+      state.uptimeInterval = null;
+      if(statUptime) statUptime.innerText = '—';
+    }
+  }
+
+  activateBtn.addEventListener('click', () => {
+    let ns = document.getElementById('namespaceInput').value.trim();
+    let relay = document.getElementById('relayUrl').value.trim() || 'https://gun-manhattan.herokuapp.com/gun';
+    if(!ns) { showAlert('backendStatus', 'Enter namespace', 'err'); return; }
+    if(state.gun) state.gun.off();
+    state.siteNamespace = ns;
+    state.gun = Gun(relay);
+    state.gun.get(state.siteNamespace).map().on((data, key) => {
+      if(data && typeof data === 'object' && !data._ && key !== '_') renderPacket(key, data, 'live');
+    });
+    setConnection(true, 'Active');
+    log(`Backend: ${state.siteNamespace}`, 'ok');
+    showAlert('backendStatus', '✅ Backend ready', 'ok');
+    setTimeout(() => { const d=document.getElementById('backendStatus'); if(d) d.innerHTML=''; }, 3000);
+  });
+  deactivateBtn.addEventListener('click', () => {
+    if(state.gun) state.gun.off();
+    state.gun = null;
+    state.siteNamespace = '';
+    setConnection(false, 'Dormant');
+    log('Backend disconnected', 'warn');
+  });
+  injectBtn.addEventListener('click', () => {
+    if(!state.connected) return;
+    let key = document.getElementById('injectKey').value.trim() || 'msg_'+Date.now();
+    let val = document.getElementById('injectVal').value.trim();
+    let data;
+    try{ data = JSON.parse(val); }catch(e){ data = {value:val, ts:new Date().toISOString()}; }
+    state.gun.get(state.siteNamespace).get(key).put(data);
+    log(`Injected ${key}`);
+    document.getElementById('injectKey').value='';
+    document.getElementById('injectVal').value='';
+  });
+  syntheticBtn.addEventListener('click', () => {
+    if(!state.connected) return;
+    let id = 'syn_'+Math.random().toString(36).substr(2,8);
+    let payload = {event:'SyntheticPulse', ts:new Date().toISOString(), rand:Math.random()};
+    state.gun.get(state.siteNamespace).get(id).put(payload);
+    renderPacket(id, payload, 'synthetic');
+    log('Synthetic packet', 'ok');
+  });
+  pauseBtn.addEventListener('click', function() {
+    state.streamPaused = !state.streamPaused;
+    this.textContent = state.streamPaused ? '▶' : '⏸';
+    log(state.streamPaused ? 'Paused' : 'Resumed');
+  });
+  clearBtn.addEventListener('click', () => {
+    streamBody.innerHTML = '<div class="stream-empty" style="text-align:center; padding:40px;">Cleared</div>';
+    state.packetCount = 0;
+    if(statPackets) statPackets.innerText = '0';
+    log('Stream cleared');
+  });
+  const clearLogBtn = document.getElementById('clearLogBtn');
+  if(clearLogBtn) clearLogBtn.addEventListener('click', () => { if(logEl) logEl.innerHTML = '<div class="log-entry"><span class="log-time">--:--</span><span class="log-msg">Log cleared</span></div>'; });
+
+  // ---------------------- FILE UPLOAD (recursive folder) ----------------------
+  async function readDirectoryEntries(entries, basePath='') {
+    const files = [];
+    for(const entry of entries) {
+      if(entry.isFile) {
+        const file = await new Promise(resolve => entry.file(resolve));
+        const relPath = basePath ? `${basePath}/${file.name}` : file.name;
+        files.push({file, relativePath: relPath});
+      } else if(entry.isDirectory) {
+        const reader = entry.createReader();
+        const subEntries = await new Promise(resolve => reader.readEntries(resolve));
+        const subFiles = await readDirectoryEntries(subEntries, basePath ? `${basePath}/${entry.name}` : entry.name);
+        files.push(...subFiles);
+      }
+    }
+    return files;
+  }
+
+  async function handleDroppedItems(dataTransferItems) {
+    let allEntries = [];
+    for(let i=0; i<dataTransferItems.length; i++) {
+      const entry = dataTransferItems[i].webkitGetAsEntry();
+      if(entry) allEntries.push(entry);
+    }
+    const filesWithPath = await readDirectoryEntries(allEntries);
+    const result = [];
+    for(const {file, relativePath} of filesWithPath) {
+      const content = await readFileContent(file);
+      const isBinary = file.type && !file.type.startsWith('text/') && !file.name.match(/\.(html|htm|css|js|json|txt|xml|svg|ico)$/i);
+      result.push({
+        path: relativePath,
+        content: content,
+        isBinary: isBinary,
+        mime: file.type || (isBinary ? 'application/octet-stream' : 'text/plain')
+      });
+    }
+    return result;
+  }
+
+  async function handleSingleFiles(fileList) {
+    const result = [];
+    for(const file of fileList) {
+      const content = await readFileContent(file);
+      const isBinary = file.type && !file.type.startsWith('text/') && !file.name.match(/\.(html|htm|css|js|json|txt|xml|svg|ico)$/i);
+      result.push({
+        path: file.name,
+        content: content,
+        isBinary: isBinary,
+        mime: file.type || (isBinary ? 'application/octet-stream' : 'text/plain')
+      });
+    }
+    return result;
+  }
+
+  function readFileContent(file) {
+    return new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = e => resolve(e.target.result);
+      if(file.type && file.type.startsWith('image/')) reader.readAsDataURL(file);
+      else reader.readAsText(file);
+    });
+  }
+
+  async function handleUploadedFiles(filesArray) {
+    state.uploadedFiles = filesArray;
+    const nameDiv = document.getElementById('deployFileName');
+    if(nameDiv) nameDiv.innerHTML = `📁 ${state.uploadedFiles.length} files loaded`;
+    validateAllFiles();
+    enableDeployButtons(true);
+    log(`Loaded ${state.uploadedFiles.length} files`, 'ok');
+  }
+
+  function validateAllFiles() {
+    state.errors = [];
+    for(let file of state.uploadedFiles) {
+      if(file.isBinary) continue;
+      const c = file.content, name = file.path;
+      if(name.endsWith('.html')) {
+        if(!/<title>/.test(c)) state.errors.push({file:name, msg:'Missing <title>', severity:'err'});
+        if(/<img[^>]*>/i.test(c) && !/<img[^>]*alt=/i.test(c)) state.errors.push({file:name, msg:'Image missing alt', severity:'warn'});
+        if(/<a\s+href=["']#["']/i.test(c)) state.errors.push({file:name, msg:'Empty anchor link', severity:'warn'});
+        if(/<script>.*?eval\(/i.test(c)) state.errors.push({file:name, msg:'eval() detected', severity:'err'});
+        if(!/<meta\s+name=["']viewport["']/i.test(c)) state.errors.push({file:name, msg:'Missing viewport', severity:'warn'});
+      }
+      if(name.endsWith('.css') && /!important/g.test(c)) state.errors.push({file:name, msg:'!important used', severity:'warn'});
+      if(name.endsWith('.js') && /document\.write\(/.test(c)) state.errors.push({file:name, msg:'document.write() deprecated', severity:'warn'});
+    }
+    if(state.errors.length===0) state.errors.push({file:'global', msg:'✅ No critical issues', severity:'ok'});
+    renderErrorList();
+  }
+
+  function renderErrorList() {
+    if(!errorListDiv) return;
+    errorListDiv.innerHTML = '';
+    for(let e of state.errors) {
+      let div = document.createElement('div');
+      div.className = `error-item ${e.severity}`;
+      div.innerHTML = `<span><strong>${e.file}</strong></span><span>${e.msg}</span>`;
+      errorListDiv.appendChild(div);
+    }
+  }
+
+  function enableDeployButtons(enable) {
+    if(deployToIPFSBtn) deployToIPFSBtn.disabled = !enable;
+    if(downloadZipBtn) downloadZipBtn.disabled = !enable;
+  }
+
+  function injectBackendScript(htmlContent) {
+    if(!state.siteNamespace) return htmlContent;
+    const relay = document.getElementById('relayUrl').value || 'https://gun-manhattan.herokuapp.com/gun';
+    const script = `\n<!-- Neural Seed Backend -->\n<script src="https://cdn.jsdelivr.net/npm/gun/gun.js"><\/script>\n<script>\n  const gun = Gun('${relay}');\n  const db = gun.get('${state.siteNamespace}');\n  console.log('Connected to Neural Seed: ${state.siteNamespace}');\n<\/script>\n</body>`;
+    return htmlContent.replace('</body>', script);
+  }
+
+  // Determine entry file (preserves subdirectories)
+  function getEntryFile(files) {
+    // look for index.html anywhere
+    let index = files.find(f => f.path.endsWith('index.html'));
+    if(index) return index.path;
+    // any .html file
+    let anyHtml = files.find(f => f.path.endsWith('.html') && !f.isBinary);
+    return anyHtml ? anyHtml.path : null;
+  }
+
+  async function deployToIPFS() {
+    if(state.uploadedFiles.length===0) { showDeployStatus('⚠️ Upload first', 'err'); return; }
+    showDeployStatus('🔄 Preparing files...', 'info');
+    if(deployToIPFSBtn) deployToIPFSBtn.disabled = true;
+    try {
+      const formData = new FormData();
+      for(let file of state.uploadedFiles) {
+        let content = file.content;
+        if(file.path.endsWith('.html') && !file.isBinary) content = injectBackendScript(content);
+        let blob;
+        if(file.isBinary && content.startsWith('data:')) {
+          const mime = content.match(/^data:(.*?);base64,/)[1];
+          const base64 = content.split(',')[1];
+          const binary = atob(base64);
+          const arr = new Uint8Array(binary.length);
+          for(let i=0;i<binary.length;i++) arr[i]=binary.charCodeAt(i);
+          blob = new Blob([arr], { type: mime });
+        } else {
+          blob = new Blob([content], { type: file.mime });
+        }
+        formData.append('file', blob, file.path);
+      }
+      const resp = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+        method: 'POST',
+        headers: { 'pinata_api_key': PINATA_API_KEY, 'pinata_secret_api_key': PINATA_SECRET },
+        body: formData
+      });
+      if(!resp.ok) throw new Error(await resp.text());
+      const result = await resp.json();
+      const ipfsHash = result.IpfsHash;
+      const entryFile = getEntryFile(state.uploadedFiles);
+      const rootUrl = `https://ipfs.io/ipfs/${ipfsHash}/`;
+      let directUrl = null;
+      if(entryFile) directUrl = `https://ipfs.io/ipfs/${ipfsHash}/${entryFile}`;
+      let html = `<div class="alert ok">
+        ✅ Deployed!<br>
+        <strong>Root CID:</strong> <code>${ipfsHash}</code><br>
+        <strong>Browse folder:</strong> <a href="${rootUrl}" target="_blank">${rootUrl}</a><br>`;
+      if(directUrl) {
+        html += `<strong>Direct link to ${entryFile}:</strong> <a href="${directUrl}" target="_blank">${directUrl}</a><br>`;
+      } else {
+        html += `<span class="warn">⚠️ No HTML file found. Use the root link to browse.</span>`;
+      }
+      html += `</div>`;
+      if(ipfsUrlDiv) ipfsUrlDiv.innerHTML = html;
+      showDeployStatus('', '');
+      log(`IPFS deploy success: ${rootUrl}`, 'ok');
+      renderPacket('ipfs_deploy', { hash: ipfsHash, root: rootUrl, direct: directUrl, files: state.uploadedFiles.length }, 'synthetic');
+      state.deployments.push({
+        id: Date.now(), timestamp: Date.now(), cid: ipfsHash, url: rootUrl,
+        entryFile: entryFile || '(none)', filesCount: state.uploadedFiles.length,
+        namespace: state.siteNamespace || 'none'
+      });
+      saveDeployments();
+    } catch(err) {
+      showDeployStatus(`❌ ${err.message}`, 'err');
+      log(`IPFS error: ${err.message}`, 'err');
+    } finally {
+      if(deployToIPFSBtn) deployToIPFSBtn.disabled = false;
+    }
+  }
+
+  async function downloadZip() {
+    if(state.uploadedFiles.length===0) return;
+    const zip = new JSZip();
+    for(let file of state.uploadedFiles) {
+      let content = file.content;
+      if(file.path.endsWith('.html') && !file.isBinary && state.siteNamespace) content = injectBackendScript(content);
+      if(file.isBinary && content.startsWith('data:')) {
+        const base64 = content.split(',')[1];
+        if(base64) content = atob(base64);
+        zip.file(file.path, content, { binary: true });
+      } else {
+        zip.file(file.path, content);
+      }
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download='neural-seed-site.zip'; a.click();
+    URL.revokeObjectURL(url);
+    log('ZIP downloaded', 'ok');
+  }
+
+  function showDeployStatus(msg, type) {
+    const div = document.getElementById('deployProgressStatus');
+    if(div) div.innerHTML = msg ? `<div class="alert ${type}">${msg}</div>` : '';
+  }
+
+  // Drag & drop handlers
+  if(deployDrop) {
+    deployDrop.addEventListener('dragover', e => { e.preventDefault(); deployDrop.classList.add('drag'); });
+    deployDrop.addEventListener('dragleave', () => deployDrop.classList.remove('drag'));
+    deployDrop.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      deployDrop.classList.remove('drag');
+      const items = e.dataTransfer.items;
+      if(items.length) {
+        const files = await handleDroppedItems(items);
+        await handleUploadedFiles(files);
+      }
+    });
+  }
+  if(deployFileInput) {
+    deployFileInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files);
+      if(files.length>0 && files[0].webkitRelativePath) {
+        const items = files.map(f => ({ webkitGetAsEntry: () => ({ isFile: true, name: f.name, file: cb => cb(f) }) }));
+        const result = await handleDroppedItems(items);
+        await handleUploadedFiles(result);
+      } else {
+        const result = await handleSingleFiles(files);
+        await handleUploadedFiles(result);
+      }
+    });
+  }
+
+  if(deployToIPFSBtn) deployToIPFSBtn.addEventListener('click', deployToIPFS);
+  if(downloadZipBtn) downloadZipBtn.addEventListener('click', downloadZip);
+
+  // History
+  function loadDeployments() {
+    const saved = localStorage.getItem('neural_deployments');
+    if(saved) { try { state.deployments = JSON.parse(saved); updateDeploymentsCount(); renderHistory(); } catch(e){} }
+  }
+  function saveDeployments() { localStorage.setItem('neural_deployments', JSON.stringify(state.deployments)); updateDeploymentsCount(); renderHistory(); }
+  function updateDeploymentsCount() { const el = document.getElementById('statDeployments'); if(el) el.innerText = state.deployments.length; }
+  function renderHistory() {
+    const container = document.getElementById('historyList');
+    if(!container) return;
+    if(state.deployments.length===0) { container.innerHTML = '<div class="alert info">No deployments yet.</div>'; return; }
+    container.innerHTML = '';
+    for(let dep of state.deployments.slice().reverse()) {
+      const div = document.createElement('div');
+      div.className = 'deployment-item';
+      const date = new Date(dep.timestamp).toLocaleString();
+      div.innerHTML = `
+        <div><strong>${date}</strong></div>
+        <div>Files: ${dep.filesCount} | Namespace: ${dep.namespace}</div>
+        <div>Entry: ${dep.entryFile}</div>
+        <div><a href="${dep.url}" target="_blank">${dep.url}</a></div>
+        <div style="margin-top:4px;"><button class="btn sm copy-link" data-url="${dep.url}">📋 Copy Root Link</button></div>
+      `;
+      container.appendChild(div);
+    }
+    document.querySelectorAll('.copy-link').forEach(btn => {
+      btn.addEventListener('click', () => { navigator.clipboard.writeText(btn.dataset.url); log('Copied link', 'ok'); });
+    });
+  }
+  if(clearHistoryBtn) clearHistoryBtn.addEventListener('click', () => {
+    if(confirm('Clear all history?')) { state.deployments = []; saveDeployments(); log('History cleared', 'warn'); }
+  });
+
+  // GitHub injection (optional)
+  async function injectToGitHub() {
+    const owner = document.getElementById('repoOwner').value.trim();
+    const repo = document.getElementById('repoName').value.trim();
+    const path = document.getElementById('filePath').value.trim() || 'index.html';
+    const token = document.getElementById('githubToken').value.trim();
+    if(!owner||!repo||!token) { showGitHubStatus('Fill fields', 'err'); return; }
+    if(!state.siteNamespace) { showGitHubStatus('Activate backend first', 'err'); return; }
+    const relay = document.getElementById('relayUrl').value || 'https://gun-manhattan.herokuapp.com/gun';
+    const snippet = `\n<!-- Neural Seed -->\n<script src="https://cdn.jsdelivr.net/npm/gun/gun.js"><\/script>\n<script>Gun('${relay}').get('${state.siteNamespace}');<\/script>\n</body>`;
+    showGitHubStatus('Fetching...', 'info');
+    try {
+      const fileRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, { headers: { 'Authorization': `token ${token}` } });
+      if(!fileRes.ok) throw new Error('File not found');
+      const fileData = await fileRes.json();
+      let content = atob(fileData.content);
+      if(content.includes('gun.js')) { showGitHubStatus('Already injected', 'warn'); return; }
+      const newContent = content.replace('</body>', snippet);
+      await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+        method: 'PUT',
+        headers: { 'Authorization': `token ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '🌱 Neural Seed injection', content: btoa(unescape(encodeURIComponent(newContent))), sha: fileData.sha, branch: 'main' })
+      });
+      showGitHubStatus('✅ Injected', 'ok');
+      log(`Injected ${repo}/${path}`, 'ok');
+    } catch(e) { showGitHubStatus(`❌ ${e.message}`, 'err'); }
+  }
+  function showGitHubStatus(msg,type) { const d=document.getElementById('githubStatus'); if(d) { d.innerHTML=`<div class="alert ${type}">${msg}</div>`; setTimeout(()=>d.innerHTML='',4000); } }
+  if(githubInjectBtn) githubInjectBtn.addEventListener('click', injectToGitHub);
+
+  // SEO Fossil
+  if(genSnapshotBtn) {
+    genSnapshotBtn.addEventListener('click', async () => {
+      if(!state.connected) { alert('Activate backend first'); return; }
+      const data = {};
+      await new Promise(resolve => { state.gun.get(state.siteNamespace).map().once((v,k)=>{ if(v&&typeof v==='object'&&!v._&&k!=='_') data[k]=v; }); setTimeout(resolve,3000); });
+      const html = `<!DOCTYPE html><html><head><title>Snapshot - ${state.siteNamespace}</title></head><body><h1>Snapshot</h1><pre>${escapeHtml(JSON.stringify(data,null,2))}</pre><p>Generated: ${new Date().toISOString()}</p></body></html>`;
+      const preview = document.getElementById('snapshotPreview');
+      if(preview) preview.innerHTML = html.slice(0,1000);
+      const blob = new Blob([html], {type:'text/html'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download=`snapshot-${state.siteNamespace}.html`; a.click();
+      URL.revokeObjectURL(url);
+      log('Snapshot generated', 'ok');
+    });
+  }
+
+  // Settings
+  const clearCacheBtn = document.getElementById('clearCacheBtn');
+  if(clearCacheBtn) clearCacheBtn.addEventListener('click', () => { localStorage.clear(); state.deployments=[]; saveDeployments(); log('Storage cleared', 'warn'); });
+  const exportSessionBtn = document.getElementById('exportSessionBtn');
+  if(exportSessionBtn) exportSessionBtn.addEventListener('click', () => {
+    const exportData = { namespace: state.siteNamespace, packetCount: state.packetCount, deployments: state.deployments };
+    const blob = new Blob([JSON.stringify(exportData,null,2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download='neural-seed-session.json'; a.click();
+    URL.revokeObjectURL(url);
+  });
+  const exportBtn = document.getElementById('exportBtn');
+  if(exportBtn) exportBtn.addEventListener('click', () => { if(exportSessionBtn) exportSessionBtn.click(); });
+
+  // Sidebar & Drawers
+  const sidebar = document.getElementById('sidebar');
+  const drawerOverlay = document.getElementById('drawerOverlay');
+  function openDrawer(id) {
+    closeDrawer();
+    const el = document.getElementById(`drawer-${id}`);
+    if(el) el.classList.add('open');
+    if(drawerOverlay) drawerOverlay.classList.add('open');
+    document.querySelectorAll('.nav-btn[data-drawer]').forEach(btn => btn.classList.toggle('active', btn.dataset.drawer === id));
+  }
+  function closeDrawer() {
+    document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+    if(drawerOverlay) drawerOverlay.classList.remove('open');
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+  }
+  document.querySelectorAll('.nav-btn[data-drawer]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); openDrawer(btn.dataset.drawer); }));
+  document.querySelectorAll('.drawer-close').forEach(btn => btn.addEventListener('click', closeDrawer));
+  if(drawerOverlay) drawerOverlay.addEventListener('click', closeDrawer);
+  const sidebarToggle = document.getElementById('sidebarToggle');
+  const topbarToggle = document.getElementById('topbarToggle');
+  if(sidebarToggle) sidebarToggle.addEventListener('click', () => sidebar.classList.toggle('collapsed'));
+  if(topbarToggle) topbarToggle.addEventListener('click', () => sidebar.classList.toggle('collapsed'));
+
+  function showAlert(containerId, msg, type) {
+    const el = document.getElementById(containerId);
+    if(el) { el.innerHTML = `<div class="alert ${type}">${msg}</div>`; setTimeout(() => el.innerHTML = '', 3000); }
+  }
+
+  loadDeployments();
+  setConnection(false, 'Dormant');
+  log('Neural Seed IPFS Deployer ready – upload any folder, get root and direct links.', 'ok');
+})();
+</script>
+</body>
+</html>
